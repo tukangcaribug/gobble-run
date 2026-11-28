@@ -63,20 +63,20 @@ export function createRenderer(canvas) {
     context.fillText(value, x, y);
   }
 
-  function panel(title, lines, prompt, accent) {
+  function panel(title, lines, prompt, accent, panelX) {
     const height = PANEL.top + lines.length * PANEL.line + PANEL.bottom;
-    const x = (FIELD.width - PANEL.width) / 2;
+    const x = panelX ?? (FIELD.width - PANEL.width) / 2;
     const y = (FIELD.height - height) / 2;
     context.fillStyle = PALETTE.panel;
     context.fillRect(x, y, PANEL.width, height);
     context.strokeStyle = accent ?? PALETTE.panelEdge;
     context.lineWidth = 3;
     context.strokeRect(x, y, PANEL.width, height);
-    text(title, FIELD.width / 2, y + 76, 46, PALETTE.text, 'center');
+    text(title, x + PANEL.width / 2, y + 76, 46, PALETTE.text, 'center');
     for (let index = 0; index < lines.length; index += 1) {
-      text(lines[index], FIELD.width / 2, y + PANEL.top + index * PANEL.line, 21, PALETTE.muted, 'center');
+      text(lines[index], x + PANEL.width / 2, y + PANEL.top + index * PANEL.line, 21, PALETTE.muted, 'center');
     }
-    text(prompt, FIELD.width / 2, y + height - 34, 23, PALETTE.gold, 'center');
+    text(prompt, x + PANEL.width / 2, y + height - 34, 23, PALETTE.gold, 'center');
   }
 
   function drawHeart(x, y, size, filled) {
@@ -88,10 +88,37 @@ export function createRenderer(canvas) {
     context.fill();
   }
 
-  /** The turkey: a brown body under a fan of tail feathers, a pale head, a red wattle, legs that run. */
-  function drawTurkey(turkey, sliding) {
-    const cx = TURKEY.x + 32;
-    const feet = FIELD.groundY - turkey.air;
+  /** The turkey: a brown body under a fan of tail feathers, a pale head, a red wattle,
+   *  legs that run. Drawn 1.45x over its physics box around its feet, so it reads as the
+   *  hero of the frame; squash & stretch follows the jump, and dust kicks up as it runs.
+   *  `drawX`/`drawFeet`/`drawScale` override where and how big, for the escape celebration. */
+  function drawTurkey(turkey, sliding, drawX, drawFeet, drawScale) {
+    const cx = drawX ?? TURKEY.x + 32;
+    const feet = drawFeet ?? FIELD.groundY - turkey.air;
+    const scale = drawScale ?? TURKEY.drawScale;
+    // Ground shadow: shrinks and fades as the turkey climbs.
+    const airFactor = Math.max(0, 1 - turkey.air / 420);
+    context.fillStyle = `rgba(0,0,0,${(0.32 * airFactor).toFixed(3)})`;
+    context.beginPath();
+    context.ellipse(cx, FIELD.groundY + 6, 44 * airFactor + 8, 6, 0, 0, Math.PI * 2);
+    context.fill();
+    // Dust puffs behind the feet while running on the ground.
+    if (turkey.air <= 0 && turkey.stumble === 0) {
+      for (let i = 0; i < 2; i += 1) {
+        const phase = (turkey.runPhase * 0.9 + i * 0.5) % 1;
+        context.fillStyle = `rgba(214, 196, 160, ${(0.28 * (1 - phase)).toFixed(3)})`;
+        context.beginPath();
+        context.arc(cx - 34 - phase * 46, feet - 4 - phase * 10, 4 + phase * 5, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+    // Squash & stretch: stretched while moving fast up or down, squashed while sliding.
+    const stretch = sliding ? 0.86 : 1 + Math.min(0.14, Math.abs(turkey.vy) / 8200);
+    const squash = sliding ? 1.12 : 1 / Math.sqrt(stretch);
+    context.save();
+    context.translate(cx, feet);
+    context.scale(scale * squash, scale * stretch);
+    context.translate(-cx, -feet);
     const bodyY = feet - (sliding ? 22 : 34);
     const legSwing = Math.sin(turkey.runPhase) * (sliding ? 0 : 9);
     // Tail fan, behind the body.
@@ -144,14 +171,30 @@ export function createRenderer(canvas) {
       context.ellipse(cx - 26, bodyY - 30, 5, 12, 0.5, 0, Math.PI * 2);
       context.fill();
     }
+    context.restore();
   }
 
-  /** The farmer: blue overalls, straw hat, beard, and arms pumping as he runs. */
+  /** The farmer: blue overalls, straw hat, beard, and arms pumping as he runs. Drawn
+   *  1.35x over his physics box so he looms; when he is close he leans forward, arms
+   *  reaching for the turkey, and a red "!" warns above his hat. */
   function drawFarmer(farmer, time) {
     const x = farmerX(farmer);
     if (x + FARMER_WIDTH < -20) return;
     const feet = FIELD.groundY;
+    const close = farmer.gap < FARMER.warnGap;
+    const veryClose = farmer.gap < 70;
+    // Ground shadow, planted under his feet.
+    context.fillStyle = 'rgba(0,0,0,0.3)';
+    context.beginPath();
+    context.ellipse(x + 36, FIELD.groundY + 6, 40, 6, 0, 0, Math.PI * 2);
+    context.fill();
+    context.save();
+    context.translate(x + 36, feet);
+    if (close) context.rotate(0.07);
+    context.scale(FARMER.drawScale, FARMER.drawScale);
+    context.translate(-(x + 36), -feet);
     const swing = Math.sin(time * 11) * 10;
+    const reach = close ? 14 : 0;
     // Legs.
     context.strokeStyle = '#2c4a73';
     context.lineWidth = 7;
@@ -166,14 +209,14 @@ export function createRenderer(canvas) {
     context.fillRect(x + 18, feet - 78, 36, 46);
     context.fillStyle = '#3a5a80';
     context.fillRect(x + 18, feet - 78, 36, 12);
-    // Arms reaching forward.
+    // Arms reaching forward (further when close).
     context.strokeStyle = PALETTE.farmerSkin;
     context.lineWidth = 6;
     context.beginPath();
     context.moveTo(x + 48, feet - 66);
-    context.lineTo(x + 66, feet - 56 + swing * 0.4);
+    context.lineTo(x + 66 + reach, feet - 56 + swing * 0.4);
     context.moveTo(x + 48, feet - 56);
-    context.lineTo(x + 64, feet - 44 - swing * 0.4);
+    context.lineTo(x + 64 + reach, feet - 44 - swing * 0.4);
     context.stroke();
     // Head, beard, hat.
     context.fillStyle = PALETTE.farmerSkin;
@@ -189,6 +232,10 @@ export function createRenderer(canvas) {
     context.fillRect(x + 26, feet - 112, 22, 13);
     if (farmer.mode === 'search') {
       text('?', x + 36, feet - 128, 30, PALETTE.gold, 'center');
+    }
+    context.restore();
+    if (veryClose && Math.floor(time * 4) % 2 === 0) {
+      text('!', x + 36, feet - 132, 34, PALETTE.danger, 'center');
     }
   }
 
@@ -242,12 +289,16 @@ export function createRenderer(canvas) {
     context.fill();
   }
 
-  function drawHaystack(item, time) {
+  /** A haystack: a triangle of hay. When the turkey hides inside it rustles — it wobbles,
+   *  feathers poke out of the top, and a small HIDING note shows — so the turkey's
+   *  presence still reads while it is hidden. The "hold down" hint lives in the HUD. */
+  function drawHaystack(item, time, rustling) {
+    const wobble = rustling ? Math.sin(time * 18) * 3 : 0;
     context.fillStyle = PALETTE.hay;
     context.beginPath();
-    context.moveTo(item.x, item.y + item.height);
-    context.lineTo(item.x + item.width / 2, item.y);
-    context.lineTo(item.x + item.width, item.y + item.height);
+    context.moveTo(item.x + wobble, item.y + item.height);
+    context.lineTo(item.x + item.width / 2 + wobble, item.y);
+    context.lineTo(item.x + item.width + wobble, item.y + item.height);
     context.closePath();
     context.fill();
     context.strokeStyle = PALETTE.hayDark;
@@ -258,9 +309,15 @@ export function createRenderer(canvas) {
       context.lineTo(item.x + (item.width / 4) * i - 8, item.y + item.height - 6);
       context.stroke();
     }
-    if (time % 2 < 1) {
-      const labelX = Math.min(Math.max(item.x + item.width / 2, 90), FIELD.width - 90);
-      text('HIDE: hold ↓', labelX, item.y - 12, 17, PALETTE.text, 'center');
+    if (rustling) {
+      // Feathers poking out of the top while the turkey hides inside.
+      context.fillStyle = '#fff';
+      for (let i = 0; i < 3; i += 1) {
+        context.beginPath();
+        context.ellipse(item.x + item.width / 2 - 14 + i * 14, item.y - 6 + (i % 2) * 4, 4, 9, (i - 1) * 0.4, 0, Math.PI * 2);
+        context.fill();
+      }
+      text('HIDING...', item.x + item.width / 2, item.y - 24, 17, PALETTE.text, 'center');
     }
   }
 
@@ -338,6 +395,117 @@ export function createRenderer(canvas) {
     context.stroke();
   }
 
+  /** One unmistakable landmark per stage, parallaxed with the run, so each stage reads
+   *  at a glance: a windmill on the farm, a scarecrow in the corn, a glowing oven and
+   *  hanging pots in the kitchen. */
+  function drawLandmarks(state, time) {
+    if (state.stageIndex === 0) {
+      // Windmill: tapered tower and four blades turning slowly.
+      const mx = ((1050 - state.distance * 22) % 1600 + 1600) % 1600 - 160;
+      context.fillStyle = '#e8dcc0';
+      context.beginPath();
+      context.moveTo(mx - 26, FIELD.groundY);
+      context.lineTo(mx - 14, FIELD.groundY - 190);
+      context.lineTo(mx + 14, FIELD.groundY - 190);
+      context.lineTo(mx + 26, FIELD.groundY);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#a63d2f';
+      context.beginPath();
+      context.moveTo(mx - 18, FIELD.groundY - 190);
+      context.lineTo(mx, FIELD.groundY - 222);
+      context.lineTo(mx + 18, FIELD.groundY - 190);
+      context.closePath();
+      context.fill();
+      context.strokeStyle = '#5a3a1a';
+      context.lineWidth = 5;
+      for (let i = 0; i < 4; i += 1) {
+        const angle = time * 0.5 + (i * Math.PI) / 2;
+        context.beginPath();
+        context.moveTo(mx, FIELD.groundY - 196);
+        context.lineTo(mx + Math.cos(angle) * 52, FIELD.groundY - 196 + Math.sin(angle) * 52);
+        context.stroke();
+      }
+      // Fence line along the mid-ground.
+      context.strokeStyle = '#6b4423';
+      context.lineWidth = 4;
+      context.beginPath();
+      context.moveTo(0, FIELD.groundY - 46);
+      context.lineTo(FIELD.width, FIELD.groundY - 46);
+      context.stroke();
+      for (let fx = 40; fx < FIELD.width; fx += 130) {
+        context.fillStyle = '#6b4423';
+        context.fillRect(fx, FIELD.groundY - 64, 8, 64);
+      }
+    } else if (state.stageIndex === 1) {
+      // Scarecrow on a cross, mid-distance, with a straw hat.
+      const sx = ((700 - state.distance * 26) % 1600 + 1600) % 1600 - 160;
+      context.strokeStyle = '#5a3a1a';
+      context.lineWidth = 6;
+      context.beginPath();
+      context.moveTo(sx, FIELD.groundY - 30);
+      context.lineTo(sx, FIELD.groundY - 140);
+      context.moveTo(sx - 34, FIELD.groundY - 112);
+      context.lineTo(sx + 34, FIELD.groundY - 112);
+      context.stroke();
+      context.fillStyle = '#4a6fa5';
+      context.fillRect(sx - 22, FIELD.groundY - 112, 44, 44);
+      context.fillStyle = '#e8b88a';
+      context.beginPath();
+      context.arc(sx, FIELD.groundY - 122, 12, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#c9a227';
+      context.fillRect(sx - 18, FIELD.groundY - 138, 36, 5);
+      context.fillRect(sx - 9, FIELD.groundY - 150, 18, 13);
+      // Tall corn stalks framing both edges, darker and closer than the field.
+      context.fillStyle = '#4d7c3a';
+      for (const baseX of [-10, FIELD.width - 26]) {
+        for (let i = 0; i < 3; i += 1) {
+          const stalkX = baseX + i * 22;
+          context.fillRect(stalkX, FIELD.groundY - 210, 10, 210);
+          context.beginPath();
+          context.ellipse(stalkX + 5, FIELD.groundY - 150, 16, 34, 0.3, 0, Math.PI * 2);
+          context.fill();
+        }
+      }
+    } else {
+      // Kitchen: a big oven silhouette glowing in the back, hanging pots overhead,
+      // and a checkered floor band along the ground.
+      const ox = ((820 - state.distance * 20) % 1600 + 1600) % 1600 - 160;
+      context.fillStyle = '#23232e';
+      context.fillRect(ox, FIELD.groundY - 150, 170, 150);
+      const glow = context.createRadialGradient(ox + 85, FIELD.groundY - 75, 8, ox + 85, FIELD.groundY - 75, 110);
+      glow.addColorStop(0, 'rgba(251, 133, 0, 0.55)');
+      glow.addColorStop(1, 'rgba(251, 133, 0, 0)');
+      context.fillStyle = glow;
+      context.beginPath();
+      context.arc(ox + 85, FIELD.groundY - 75, 110, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#fb8500';
+      context.fillRect(ox + 55, FIELD.groundY - 100, 60, 50);
+      // Hanging pots on lines from the top of the frame.
+      context.strokeStyle = '#3a3f4a';
+      context.lineWidth = 3;
+      for (let i = 0; i < 3; i += 1) {
+        const px = 240 + i * 380;
+        context.beginPath();
+        context.moveTo(px, 0);
+        context.lineTo(px, 64);
+        context.stroke();
+        context.fillStyle = '#2c2f38';
+        context.beginPath();
+        context.arc(px, 82, 24, 0, Math.PI);
+        context.fill();
+        context.fillRect(px - 24, 78, 48, 8);
+      }
+      // Checkered floor band.
+      for (let cx = 0; cx < FIELD.width; cx += 64) {
+        context.fillStyle = (cx / 64) % 2 === 0 ? 'rgba(232, 224, 208, 0.16)' : 'rgba(0,0,0,0.16)';
+        context.fillRect(cx, FIELD.groundY, 64, 14);
+      }
+    }
+  }
+
   function drawBackdrop(state, time) {
     const stage = STAGES[state.stageIndex];
     const gradient = context.createLinearGradient(0, 0, 0, FIELD.groundY);
@@ -345,11 +513,20 @@ export function createRenderer(canvas) {
     gradient.addColorStop(1, stage.sky[1]);
     context.fillStyle = gradient;
     context.fillRect(0, 0, FIELD.width, FIELD.groundY);
-    // Sun or moon.
+    // Sun or moon, with a soft glow after dark.
     context.fillStyle = state.stageIndex === 2 ? '#f4f1de' : '#fff3b0';
     context.beginPath();
     context.arc(1120, 96, 34, 0, Math.PI * 2);
     context.fill();
+    if (state.stageIndex === 2) {
+      const glow = context.createRadialGradient(1120, 96, 20, 1120, 96, 130);
+      glow.addColorStop(0, 'rgba(244, 241, 222, 0.28)');
+      glow.addColorStop(1, 'rgba(244, 241, 222, 0)');
+      context.fillStyle = glow;
+      context.beginPath();
+      context.arc(1120, 96, 130, 0, Math.PI * 2);
+      context.fill();
+    }
     // Clouds drifting with the run.
     context.fillStyle = 'rgba(255,255,255,0.75)';
     for (let i = 0; i < 4; i += 1) {
@@ -379,6 +556,7 @@ export function createRenderer(canvas) {
       context.closePath();
       context.fill();
     }
+    drawLandmarks(state, time);
     // Ground and grass tufts.
     context.fillStyle = stage.ground;
     context.fillRect(0, FIELD.groundY, FIELD.width, FIELD.height - FIELD.groundY);
@@ -398,6 +576,16 @@ export function createRenderer(canvas) {
   }
 
   function drawHud(state, difficultyKey, muted) {
+    // Red danger vignette on the left edge while the farmer is close: the chase is felt
+    // even before the warning text is read.
+    if (state.farmer.gap < FARMER.warnGap) {
+      const pulse = 0.12 + 0.1 * Math.sin(state.elapsed * 6);
+      const vignette = context.createLinearGradient(0, 0, 110, 0);
+      vignette.addColorStop(0, `rgba(229, 83, 75, ${pulse.toFixed(3)})`);
+      vignette.addColorStop(1, 'rgba(229, 83, 75, 0)');
+      context.fillStyle = vignette;
+      context.fillRect(0, 0, 110, FIELD.height);
+    }
     text(scoreLabel(Math.floor(state.score)), 24, 18, 30, PALETTE.text, 'left', 'top');
     text(`${Math.floor(state.distance)} m`, 24, 52, 22, PALETTE.muted, 'left', 'top');
     const stage = STAGES[state.stageIndex];
@@ -440,6 +628,28 @@ export function createRenderer(canvas) {
       text(stage.name, FIELD.width / 2, 190, 52, PALETTE.text, 'center');
       context.globalAlpha = 1;
     }
+    // Hide hint as a bottom toast when a haystack is just ahead (not mid-field text).
+    // Only while the run is live: never on the game-over screen.
+    if (state.turkey.hiding === 0 && !state.over) {
+      for (let index = 0; index < state.obstacles.length; index += 1) {
+        const item = state.obstacles[index];
+        if (item.active && item.kind === KIND_HAYSTACK && item.x > TURKEY.x - 40 && item.x < TURKEY.x + 420) {
+          context.fillStyle = 'rgba(0,0,0,0.45)';
+          context.fillRect(FIELD.width / 2 - 190, FIELD.height - 52, 380, 34);
+          text('Hold ↓ to hide in the haystack', FIELD.width / 2, FIELD.height - 29, 19, PALETTE.text, 'center');
+          break;
+        }
+      }
+    }
+    // Floating score popups (close calls): rise and fade.
+    for (let index = 0; index < state.floaters.length; index += 1) {
+      const floater = state.floaters[index];
+      if (!floater.active) continue;
+      const age = 1 - floater.ttl / floater.maxTtl;
+      context.globalAlpha = Math.max(0, floater.ttl / floater.maxTtl);
+      text(floater.text, floater.x, floater.y - age * 46, 24, PALETTE.gold, 'center');
+      context.globalAlpha = 1;
+    }
   }
 
   function drawField(state, time) {
@@ -452,8 +662,10 @@ export function createRenderer(canvas) {
       else if (item.kind === KIND_BALE) drawBale(item);
       else if (item.kind === KIND_BRANCH) drawBranch(item);
       else if (item.kind === KIND_PUDDLE) drawPuddle(item);
-      else if (item.kind === KIND_HAYSTACK) drawHaystack(item, time);
-      else if (item.kind === KIND_OVEN) drawOven(item, time);
+      else if (item.kind === KIND_HAYSTACK) {
+        const rustling = state.turkey.hiding > 0 && item.x < TURKEY.x + TURKEY.width && item.x + item.width > TURKEY.x;
+        drawHaystack(item, time, rustling);
+      } else if (item.kind === KIND_OVEN) drawOven(item, time);
       else if (item.kind === KIND_KNIFE) drawKnife(item);
     }
     for (let index = 0; index < state.pickups.length; index += 1) {
@@ -467,9 +679,6 @@ export function createRenderer(canvas) {
     const turkey = state.turkey;
     if (turkey.hiding === 0 && (turkey.invulnerable === 0 || Math.floor(turkey.invulnerable * 10) % 2 === 1)) {
       drawTurkey(turkey, turkey.sliding > 0);
-    }
-    if (turkey.hiding > 0) {
-      text('HIDING...', TURKEY.x + 32, FIELD.groundY - 150, 20, PALETTE.text, 'center');
     }
   }
 
@@ -500,7 +709,9 @@ export function createRenderer(canvas) {
         'Difficulty: 1 Easy · 2 Normal · 3 Hard',
         bestLabel(best),
       ];
-      panel('GOBBLE RUN', lines, 'Press Space or click to start the escape', PALETTE.gold);
+      // The panel sits on the right so the live chase — the turkey running from the
+      // farmer — stays visible on the left instead of hiding behind a text box.
+      panel('GOBBLE RUN', lines, 'Press Space or click to start the escape', PALETTE.gold, FIELD.width - PANEL.width - 56);
       return;
     }
     drawHud(state, difficultyKey, muted);
@@ -508,6 +719,23 @@ export function createRenderer(canvas) {
       panel('Paused', ['The farmer waits. The oven stays hot.', ''], 'Press P to keep running', PALETTE.panelEdge);
     } else if (screen === SCREEN_OVER) {
       if (state.escaped) {
+        // Celebration: confetti falling over the field and the turkey bouncing with joy
+        // at the left of the panel, so the escape reads even at a glance.
+        const confetti = ['#f2c94c', '#e5534b', '#7fb069', '#fff7e6', '#fb8500'];
+        for (let i = 0; i < 42; i += 1) {
+          const seed = i * 127.1 + 311.7;
+          const fall = ((hash(seed) * 720 + time * (60 + hash(seed + 1) * 90)) % 720);
+          context.fillStyle = confetti[i % confetti.length];
+          context.fillRect((hash(seed + 2) * FIELD.width) | 0, fall, 8, 5);
+        }
+        const bounce = Math.abs(Math.sin(time * 3.2)) * 70;
+        drawTurkey(
+          { ...state.turkey, air: bounce, vy: 0, runPhase: time * 6, feather: false, stumble: 0 },
+          false,
+          190,
+          FIELD.groundY,
+          1.7,
+        );
         const lines = [
           'You made it past the kitchen and into the wild woods.',
           finalLabel(Math.floor(state.score)),

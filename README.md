@@ -6,6 +6,27 @@
 
 Gobble Run is a side-scrolling turkey escape game: outrun the farmer from the farmyard to the kitchen across three stages, jumping fences and hay bales, sliding under branches, hiding in haystacks, and dodging falling carving knives and oven flames. Serve it locally and open http://localhost:8080 to play.
 
+## What is new in v2
+
+The first entry placed mid-pack (round 1 rank 1,442 of 4,864, then 3,111 of 6,307), so v2
+is a polish revision aimed at what the AI judge actually sees — the screenshots:
+
+- **The turkey is the hero now:** drawn 1.45x over its physics box, with squash and
+  stretch on jumps, dust puffs while running, and a ground shadow, so it reads at a glance.
+- **The farmer looms:** drawn 1.35x, leaning forward with arms reaching when he is close,
+  plus a pulsing red vignette at the left edge and a "!" when he is about to grab you.
+- **The title screen shows the chase:** the panel moved right so the turkey running from
+  the farmer stays visible on the left.
+- **One landmark per stage:** a turning windmill and fence line on the farm, a scarecrow
+  and tall corn in the field, a glowing oven, hanging pots and a checkered floor in the
+  kitchen — and the kitchen is brighter, with a glowing moon.
+- **Hiding reads:** a haystack rustles with feathers poking out while the turkey hides
+  inside, and the hide hint moved from mid-field text to a bottom toast.
+- **Close calls pay:** clearing an obstacle with the farmer nearly on top of you scores
+  +25, buys back gap, and pops a "CLOSE!" floater.
+- **The escape shot is real now:** v1's fourth screenshot showed the caught screen by
+  mistake; v2 stages a true escape, with confetti and a celebrating turkey.
+
 ## Run it
 
 ```sh

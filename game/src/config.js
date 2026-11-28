@@ -7,11 +7,15 @@ export const FIELD = { width: 1280, height: 720, groundY: 640 };
 /** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
 export const STEP = 1 / 60;
 
-/** The turkey: a side view runner. x is fixed on screen; the world scrolls past it. */
+/** The turkey: a side view runner. x is fixed on screen; the world scrolls past it.
+ * The physics box (64x56) never changes; the drawing is scaled up 1.45x around the
+ * feet so the turkey reads as the hero of the frame instead of a speck. */
 export const TURKEY = {
   x: 300,
   width: 64,
   height: 56,
+  /** Visual scale of the drawn turkey over its physics box (drawing only). */
+  drawScale: 1.45,
   /** Pixels per second squared pulling the turkey back to the ground. */
   gravity: 2600,
   /** Upward speed of a jump, pixels per second. 1150 clears a 120 px oven top at its 245 px
@@ -33,6 +37,8 @@ export const LIVES = 3;
 
 /** The farmer who chases the turkey from the left edge. `gap` is his distance behind the turkey. */
 export const FARMER = {
+  /** Visual scale of the drawn farmer over his physics box (drawing only): he looms. */
+  drawScale: 1.35,
   /** Gap in pixels when a run starts (he is just off screen, breathing down your neck). */
   startGap: 300,
   /** Gap after the turkey is caught and escapes his grip: back to the cap, a real second chance. */
@@ -98,7 +104,7 @@ export const STAGES = [
     obstacleJitter: 0.45,
     knifeChance: 0.3,
     ovenChance: 0.22,
-    sky: ['#3d348b', '#191923'],
+    sky: ['#5656a8', '#2a2a44'],
     ground: '#4a3b31',
     grass: '#5c6650',
   },
@@ -121,6 +127,16 @@ export const FEATHER = { points: 25 };
 
 /** Points per metre run, and the bonus for clearing a stage. */
 export const SCORE = { perMeter: 1, stageBonus: 250, escapeBonus: 1000 };
+
+/** A close call: clearing an obstacle while the farmer is nearly on top of the turkey. */
+export const NEAR_MISS = {
+  /** The farmer must be closer than this many pixels for the bonus to count. */
+  gapUnder: 110,
+  /** Points for a close call. */
+  points: 25,
+  /** Extra gap the scare buys back. */
+  gapGain: 15,
+};
 
 export const DIFFICULTY = {
   easy: { label: 'Easy', speed: 0.85, gap: 1.25, farmer: 0.7, lives: 4 },

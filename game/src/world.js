@@ -4,7 +4,7 @@
 // so the caller can react (sounds, announcements) without the world knowing about
 // screens or sound. The pools are allocated once, at boot; nothing allocates in step().
 
-import { CORN, DIFFICULTY, ESCAPE_METERS, FARMER, FEATHER, FIELD, OBSTACLE, SCORE, STAGES, TURKEY } from './config.js';
+import { CORN, DIFFICULTY, ESCAPE_METERS, FARMER, FEATHER, FIELD, NEAR_MISS, OBSTACLE, SCORE, STAGES, TURKEY } from './config.js';
 import { createTurkey, resetTurkey, tryJump, startSlide, updateTurkey, turkeyBox, onGround } from './turkey.js';
 import { createFarmer, resetFarmer, updateFarmer } from './farmer.js';
 import { roll } from './random.js';
@@ -29,6 +29,8 @@ export const EVENT_CAUGHT = 32;
 export const EVENT_STAGE = 64;
 export const EVENT_ESCAPED = 128;
 export const EVENT_OVER = 256;
+/** A close call: the turkey cleared an obstacle with the farmer nearly on top of it. */
+export const EVENT_NEAR_MISS = 512;
 
 /** Pixels of scrolling per metre of running. */
 const PX_PER_METER = 25;
@@ -61,11 +63,17 @@ export function createWorld(random, difficultyKey) {
   for (let i = 0; i < PICKUP_POOL; i += 1) {
     pickups.push({ active: false, kind: KIND_CORN, x: 0, y: 0, width: 0, height: 0 });
   }
+  // Floating score popups (close calls): a fixed pool, nothing allocates in step().
+  const floaters = [];
+  for (let i = 0; i < 6; i += 1) {
+    floaters.push({ active: false, x: 0, y: 0, text: '', ttl: 0, maxTtl: 1.1 });
+  }
   const state = {
     turkey,
     farmer,
     obstacles,
     pickups,
+    floaters,
     distance: 0,
     score: 0,
     lives: difficulty.lives,
@@ -93,6 +101,7 @@ export function createWorld(random, difficultyKey) {
     resetFarmer(farmer);
     for (const item of obstacles) item.active = false;
     for (const item of pickups) item.active = false;
+    for (const floater of floaters) floater.active = false;
     state.distance = 0;
     state.score = 0;
     state.lives = difficulty.lives;
@@ -122,6 +131,36 @@ export function createWorld(random, difficultyKey) {
   function freePickup() {
     for (let i = 0; i < pickups.length; i += 1) if (!pickups[i].active) return pickups[i];
     return null;
+  }
+
+  function spawnFloater(x, y, text) {
+    for (let i = 0; i < floaters.length; i += 1) {
+      if (floaters[i].active) continue;
+      floaters[i].active = true;
+      floaters[i].x = x;
+      floaters[i].y = y;
+      floaters[i].text = text;
+      floaters[i].ttl = floaters[i].maxTtl;
+      return;
+    }
+  }
+
+  /**
+   * An obstacle just went past the turkey: +2 as always, and a close-call bonus when
+   * the farmer was nearly on top of the turkey — points, gap back, and a popup.
+   * Returns true when it was a close call.
+   */
+  function markPassed(item) {
+    if (item.passed || item.x + item.width >= TURKEY.x) return false;
+    item.passed = true;
+    state.score += 2;
+    if (farmer.gap < NEAR_MISS.gapUnder) {
+      state.score += NEAR_MISS.points;
+      farmer.gap = Math.min(FARMER.maxGap, farmer.gap + NEAR_MISS.gapGain);
+      spawnFloater(TURKEY.x + 40, FIELD.groundY - 150, `CLOSE! +${NEAR_MISS.points}`);
+      return true;
+    }
+    return false;
   }
 
   function spawnObstacle(x) {
@@ -367,10 +406,7 @@ export function createWorld(random, difficultyKey) {
           if (state.over) return events;
           continue;
         }
-        if (!item.passed && item.x + item.width < TURKEY.x) {
-          item.passed = true;
-          state.score += 2;
-        }
+        if (markPassed(item)) events |= EVENT_NEAR_MISS;
         if (!overlaps(box, item)) continue;
         if (box.y + box.height <= item.y + 14) continue;
         item.active = false;
@@ -384,10 +420,7 @@ export function createWorld(random, difficultyKey) {
       if (item.kind === KIND_KNIFE) {
         if (item.fall === 0) {
           // Stuck in the ground: a spike to jump, like a fence.
-          if (!item.passed && item.x + item.width < TURKEY.x) {
-            item.passed = true;
-            state.score += 2;
-          }
+          if (markPassed(item)) events |= EVENT_NEAR_MISS;
           if (!overlaps(box, item)) continue;
           if (box.y + box.height <= item.y + 14) continue;
           item.active = false;
@@ -408,10 +441,7 @@ export function createWorld(random, difficultyKey) {
         continue;
       }
       // Fence, bale, branch: jump over, slide under, or stumble.
-      if (!item.passed && item.x + item.width < TURKEY.x) {
-        item.passed = true;
-        state.score += 2;
-      }
+      if (markPassed(item)) events |= EVENT_NEAR_MISS;
       if (!overlaps(box, item)) continue;
       if (item.kind === KIND_BRANCH) {
         if (turkey.sliding > 0) continue;
@@ -461,6 +491,11 @@ export function createWorld(random, difficultyKey) {
 
     if (state.stageBanner > 0) state.stageBanner = Math.max(0, state.stageBanner - dt);
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt);
+    for (let i = 0; i < floaters.length; i += 1) {
+      if (!floaters[i].active) continue;
+      floaters[i].ttl -= dt;
+      if (floaters[i].ttl <= 0) floaters[i].active = false;
+    }
     return events;
   }
 

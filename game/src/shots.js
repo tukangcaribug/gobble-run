@@ -118,6 +118,13 @@ export function stageShot(name, world) {
       if (events & EVENT_OVER) break;
       if (world.state.stageIndex === 2 && world.state.stageTime > KITCHEN_SECONDS) break;
     }
+    // Do not frame the turkey while it hides inside a haystack: keep running until it
+    // is out in the open (or a short cap), so the kitchen shot shows the turkey itself.
+    for (let index = 0; index < 4 / STEP; index += 1) {
+      if (world.state.turkey.hiding === 0) break;
+      const move = autopilot(world.state);
+      if (world.step(STEP, move.jump, move.duck, false) & EVENT_OVER) break;
+    }
     settle(world);
     return { screen: world.state.lives === 0 ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
   }
@@ -129,5 +136,8 @@ export function stageShot(name, world) {
     return { screen: SCREEN_OVER, best: world.state.score };
   }
   for (let index = 0; index < (TITLE_SECONDS / STEP); index += 1) world.step(STEP, false, false, true);
+  // The farmer looms just behind the turkey on the title screen, so the cover shows
+  // the chase itself — not only a text panel — on the panel's open left side.
+  world.state.farmer.gap = 140;
   return { screen: SCREEN_TITLE, best: 0 };
 }

@@ -9,7 +9,7 @@
 
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_CAUGHT, EVENT_CORN, EVENT_ESCAPED, EVENT_FEATHER, EVENT_GOLD, EVENT_HIT, EVENT_OVER, EVENT_STAGE, EVENT_STUMBLE } from './world.js';
+import { createWorld, EVENT_CAUGHT, EVENT_CORN, EVENT_ESCAPED, EVENT_FEATHER, EVENT_GOLD, EVENT_HIT, EVENT_NEAR_MISS, EVENT_OVER, EVENT_STAGE, EVENT_STUMBLE } from './world.js';
 import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
@@ -125,6 +125,7 @@ function runGame() {
   function playSounds(events) {
     if (events & EVENT_CORN) audio.corn();
     if (events & EVENT_GOLD) audio.gold();
+    if (events & EVENT_NEAR_MISS) audio.gold();
     if (events & EVENT_FEATHER) audio.feather();
     if (events & EVENT_STUMBLE) {
       audio.stumble();
