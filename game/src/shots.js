@@ -109,6 +109,11 @@ export function stageShot(name, world) {
       if (world.state.farmer.gap < 200) break;
     }
     settle(world);
+    // Frame the farmer fully on screen: the settle steps can push the gap past 200
+    // again, leaving him half off the left edge — clamp into the window where he
+    // looms visibly, leaning in, without being cut.
+    if (world.state.farmer.gap < 120) world.state.farmer.gap = 120;
+    if (world.state.farmer.gap > 190) world.state.farmer.gap = 190;
     return { screen: world.state.lives === 0 ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
   }
   if (name === 'kitchen') {
@@ -125,7 +130,22 @@ export function stageShot(name, world) {
       const move = autopilot(world.state);
       if (world.step(STEP, move.jump, move.duck, false) & EVENT_OVER) break;
     }
+    // Frame a whole oven: keep running (capped) until one sits fully on screen with
+    // the turkey out in the open, instead of cramped at the right edge — the kitchen's
+    // landmark must read. If none shows in time, the frame stands as it is.
+    for (let index = 0; index < 8 / STEP; index += 1) {
+      const framed = world.state.turkey.hiding === 0
+        && world.state.obstacles.some(
+          (item) => item.active && item.kind === KIND_OVEN && item.x > 480 && item.x < 980,
+        );
+      if (framed || world.state.stageTime > 20) break;
+      const move = autopilot(world.state);
+      if (world.step(STEP, move.jump, move.duck, false) & EVENT_OVER) break;
+    }
     settle(world);
+    // Same farmer framing as the chase shot: fully on screen, leaning in.
+    if (world.state.farmer.gap < 120) world.state.farmer.gap = 120;
+    if (world.state.farmer.gap > 190) world.state.farmer.gap = 190;
     return { screen: world.state.lives === 0 ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
   }
   if (name === 'escaped') {
@@ -139,5 +159,8 @@ export function stageShot(name, world) {
   // The farmer looms just behind the turkey on the title screen, so the cover shows
   // the chase itself — not only a text panel — on the panel's open left side.
   world.state.farmer.gap = 140;
+  // Nudge the backdrop so the windmill stands left of the panel, next to the turkey,
+  // instead of hiding behind the text box.
+  world.state.distance = 27;
   return { screen: SCREEN_TITLE, best: 0 };
 }

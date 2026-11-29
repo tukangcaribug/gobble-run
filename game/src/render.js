@@ -527,13 +527,43 @@ export function createRenderer(canvas) {
       context.arc(1120, 96, 130, 0, Math.PI * 2);
       context.fill();
     }
-    // Clouds drifting with the run.
-    context.fillStyle = 'rgba(255,255,255,0.75)';
+    // Clouds drifting with the run. Dimmer after dark, so the hanging pots read.
+    context.fillStyle = state.stageIndex === 2 ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.75)';
     for (let i = 0; i < 4; i += 1) {
       const cx = ((i * 340 - state.distance * 12) % 1400 + 1400) % 1400 - 60;
       context.beginPath();
       context.ellipse(cx, 90 + i * 38, 52, 16, 0, 0, Math.PI * 2);
       context.fill();
+    }
+    // A lower cloud band and birds fill the middle of the frame, where the old sky
+    // was an empty gradient above the action — the chase reads at a glance now.
+    const lowCloudAlpha = state.stageIndex === 2 ? 0.32 : 0.6;
+    for (let i = 0; i < 5; i += 1) {
+      const cx = ((i * 290 + 120 - state.distance * 6) % 1500 + 1500) % 1500 - 110;
+      const cy = 300 + hash(i * 3 + 7) * 130;
+      context.fillStyle = `rgba(255,255,255,${lowCloudAlpha.toFixed(2)})`;
+      context.beginPath();
+      context.ellipse(cx, cy, 66 + hash(i * 5 + 1) * 30, 15 + hash(i * 7 + 2) * 8, 0, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.ellipse(cx - 30, cy + 6, 34, 11, 0, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.ellipse(cx + 34, cy + 5, 30, 10, 0, 0, Math.PI * 2);
+      context.fill();
+    }
+    // Birds crossing the mid-sky: two strokes each, wings beating with elapsed time.
+    context.strokeStyle = state.stageIndex === 2 ? 'rgba(232, 224, 208, 0.7)' : 'rgba(60, 40, 20, 0.55)';
+    context.lineWidth = 3;
+    for (let i = 0; i < 3; i += 1) {
+      const bx = ((i * 470 + 200 - state.distance * 18) % 1500 + 1500) % 1500 - 110;
+      const by = 250 + hash(i * 11 + 4) * 120;
+      const flap = Math.sin(time * 6 + i * 2.1) * 5;
+      context.beginPath();
+      context.moveTo(bx - 12, by + flap);
+      context.lineTo(bx, by);
+      context.lineTo(bx + 12, by + flap);
+      context.stroke();
     }
     // Distant barn and trees, parallaxed.
     const barnX = ((900 - state.distance * 30) % 1600 + 1600) % 1600 - 160;
@@ -546,6 +576,17 @@ export function createRenderer(canvas) {
     context.lineTo(barnX + 138, FIELD.groundY - 110);
     context.closePath();
     context.fill();
+    // Two rows of distant trees, so the horizon reads even when the barn is off frame.
+    context.fillStyle = '#4a5240';
+    for (let i = 0; i < 9; i += 1) {
+      const tx = ((i * 170 + 90 - state.distance * 38) % 1500 + 1500) % 1500 - 80;
+      context.beginPath();
+      context.moveTo(tx, FIELD.groundY - 84);
+      context.lineTo(tx + 20, FIELD.groundY - 128);
+      context.lineTo(tx + 40, FIELD.groundY - 84);
+      context.closePath();
+      context.fill();
+    }
     context.fillStyle = '#5c6650';
     for (let i = 0; i < 5; i += 1) {
       const tx = ((i * 260 + 140 - state.distance * 45) % 1400 + 1400) % 1400 - 70;
